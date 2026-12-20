@@ -65,6 +65,19 @@
             <artifactId>dotenv-java</artifactId>
             <version>3.1.0</version>
         </dependency>
+
+        <!-- Spring Boot WebFlux Starter for WebClient and Reactive SSE Streaming -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webflux</artifactId>
+        </dependency>
+
+        <!-- Cloudinary Java SDK for Medical Receipts & Document Storage -->
+        <dependency>
+            <groupId>com.cloudinary</groupId>
+            <artifactId>cloudinary-http44</artifactId>
+            <version>1.38.0</version>
+        </dependency>
     </dependencies>
 
     <build>

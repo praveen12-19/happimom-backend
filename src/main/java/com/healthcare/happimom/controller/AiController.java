@@ -16,7 +16,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/ai")
-@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"})
 public class AiController {
 
     private static final Logger log = LoggerFactory.getLogger(AiController.class);
@@ -44,7 +43,7 @@ public class AiController {
             return Flux.error(e);
         } catch (Exception e) {
             log.error("Error initiating chatStream: {}", e.getMessage(), e);
-            return Flux.error(new RuntimeException("Unable to initiate AI stream: " + e.getMessage()));
+            return Flux.error(new RuntimeException("Unable to initiate AI stream right now. Please try again later."));
         }
     }
 
@@ -60,9 +59,11 @@ public class AiController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(503).body(Map.of("error", e.getMessage(), "needsConfig", true));
+            log.error("AI service not configured: {}", e.getMessage());
+            return ResponseEntity.status(503).body(Map.of("error", "AI service is temporarily unavailable.", "needsConfig", true));
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body(Map.of("error", e.getMessage()));
+            log.error("AI chat failed: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError().body(Map.of("error", "AI service failed to respond. Please try again later."));
         }
     }
 
@@ -79,9 +80,12 @@ public class AiController {
             return ResponseEntity.ok(result);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            log.error("File storage not configured: {}", e.getMessage());
+            return ResponseEntity.status(503).body(Map.of("error", "File storage service is temporarily unavailable."));
         } catch (Exception e) {
             log.error("Cloudinary prescription upload failed: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body(Map.of("error", "Cloudinary upload failed: " + e.getMessage()));
+            return ResponseEntity.internalServerError().body(Map.of("error", "File upload failed. Please try again later."));
         }
     }
 }

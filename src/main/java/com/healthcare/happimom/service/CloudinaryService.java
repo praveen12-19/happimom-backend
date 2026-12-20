@@ -36,7 +36,7 @@ public class CloudinaryService {
             String secret = getEffectiveConfig("CLOUDINARY_API_SECRET", apiSecret);
 
             if (name == null || key == null || secret == null || name.isBlank() || key.isBlank() || secret.isBlank()) {
-                throw new IllegalStateException("Cloudinary credentials not configured in Backend/.env");
+                throw new IllegalStateException("File storage service is not configured on the server.");
             }
 
             cloudinary = new Cloudinary(ObjectUtils.asMap(
@@ -86,7 +86,8 @@ public class CloudinaryService {
             );
         } catch (Exception e) {
             if (e.getMessage() != null && e.getMessage().contains("missing permissions")) {
-                throw new IllegalStateException("Cloudinary API Key lacks 'create' permissions. In Cloudinary Console -> Settings -> Access Keys, edit your API key and enable 'Create' (or use your primary Root Access Key).");
+                log.error("Cloudinary API key lacks create permission.");
+                throw new IllegalStateException("File storage service lacks upload permissions.");
             }
             throw e;
         } finally {
@@ -97,7 +98,14 @@ public class CloudinaryService {
     }
 
     private File convertMultiPartToFile(MultipartFile file) throws IOException {
-        File convFile = File.createTempFile("upload-", "-" + file.getOriginalFilename());
+        String originalName = file.getOriginalFilename();
+        String baseName = (originalName == null || originalName.isBlank())
+                ? "document"
+                : new File(originalName).getName().replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (baseName.length() > 100) {
+            baseName = baseName.substring(baseName.length() - 100);
+        }
+        File convFile = File.createTempFile("upload-", "-" + baseName);
         try (FileOutputStream fos = new FileOutputStream(convFile)) {
             fos.write(file.getBytes());
         }

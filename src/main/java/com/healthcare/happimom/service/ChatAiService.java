@@ -55,16 +55,16 @@ public class ChatAiService {
     @Value("${gemini.api.key:}")
     private String geminiApiKey;
 
-    @Value("${gemini.model-url:https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent}")
+    @Value("${gemini.model-url:}")
     private String geminiModelUrl;
 
     @Value("${groq.api.key:}")
     private String groqApiKey;
 
-    @Value("${groq.model-url:https://api.groq.com/openai/v1/chat/completions}")
+    @Value("${groq.model-url:}")
     private String groqModelUrl;
 
-    @Value("${groq.model:qwen/qwen3.8-27b}")
+    @Value("${groq.model:}")
     private String groqModel;
 
     private final ObjectMapper objectMapper;
@@ -98,7 +98,7 @@ public class ChatAiService {
 
         if ((groqKey == null || groqKey.isBlank()) && (geminiKey == null || geminiKey.isBlank())) {
             return Flux.error(new IllegalStateException(
-                    "Conversational AI requires an API key. Please add GEMINI_API_KEY (from aistudio.google.com) or GROQ_API_KEY to your Backend/.env file."));
+                    "Conversational AI service is not configured on the server."));
         }
 
         if (hasFile) {
@@ -135,7 +135,7 @@ public class ChatAiService {
             }
         }
 
-        return Flux.error(new RuntimeException("Unable to establish conversational AI stream. Please verify your API keys in Backend/.env."));
+        return Flux.error(new RuntimeException("Unable to establish conversational AI stream. Please try again later."));
     }
 
     /**
@@ -216,7 +216,7 @@ public class ChatAiService {
             }
         }
 
-        throw new IllegalStateException("Conversational AI requires an API key. Please add GEMINI_API_KEY (free from aistudio.google.com) or GROQ_API_KEY to your Backend/.env file.");
+        throw new IllegalStateException("Conversational AI service is not configured on the server.");
     }
 
     public ChatResponseDTO chatNonStreaming(ChatRequestDTO request) {
@@ -325,11 +325,12 @@ public class ChatAiService {
     // =========================================================================
 
     private Flux<String> streamGemini(String apiKey, String message, String fileBase64, String mimeType, List<ChatTurnDTO> history) {
-        String endpoint = getEffectiveGeminiStreamUrl(apiKey);
+        String endpoint = getEffectiveGeminiStreamUrl();
         Map<String, Object> payload = buildGeminiPayload(message, fileBase64, mimeType, history);
 
         return webClient.post()
                 .uri(endpoint)
+                .header("x-goog-api-key", apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.TEXT_EVENT_STREAM, MediaType.ALL)
                 .bodyValue(payload)
@@ -360,11 +361,12 @@ public class ChatAiService {
     }
 
     private String callGemini(String apiKey, String message, String fileBase64, String mimeType, List<ChatTurnDTO> history) {
-        String endpoint = getEffectiveGeminiUrlWithKey(apiKey);
+        String endpoint = getEffectiveGeminiUrl();
         Map<String, Object> payload = buildGeminiPayload(message, fileBase64, mimeType, history);
 
         String responseBody = webClient.post()
                 .uri(endpoint)
+                .header("x-goog-api-key", apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
                 .bodyValue(payload)
@@ -448,28 +450,22 @@ public class ChatAiService {
     // =========================================================================
 
     private String getEffectiveGeminiKey() {
-        if (geminiApiKey != null && !geminiApiKey.trim().isEmpty() && !geminiApiKey.equalsIgnoreCase("your_gemini_api_key_here")) {
-            return geminiApiKey.trim();
+        String val = resolveConfig("GEMINI_API_KEY", geminiApiKey);
+        if (val == null || val.equalsIgnoreCase("your_gemini_api_key") || val.equalsIgnoreCase("your_gemini_api_key_here")) {
+            return null;
         }
-        String sysProp = System.getProperty("GEMINI_API_KEY");
-        if (sysProp != null && !sysProp.isBlank()) return sysProp.trim();
-        String envVar = System.getenv("GEMINI_API_KEY");
-        if (envVar != null && !envVar.isBlank()) return envVar.trim();
-        return null;
+        return val;
     }
 
     private String getEffectiveGeminiUrl() {
-        if (geminiModelUrl != null && !geminiModelUrl.trim().isEmpty()) {
-            return geminiModelUrl.trim();
+        String val = resolveConfig("GEMINI_MODEL_URL", geminiModelUrl);
+        if (val == null) {
+            throw new IllegalStateException("GEMINI_MODEL_URL is not configured on the server.");
         }
-        String sysProp = System.getProperty("GEMINI_MODEL_URL");
-        if (sysProp != null && !sysProp.isBlank()) return sysProp.trim();
-        String envVar = System.getenv("GEMINI_MODEL_URL");
-        if (envVar != null && !envVar.isBlank()) return envVar.trim();
-        return "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+        return val;
     }
 
-    private String getEffectiveGeminiStreamUrl(String apiKey) {
+    private String getEffectiveGeminiStreamUrl() {
         String url = getEffectiveGeminiUrl();
         if (url.contains(":generateContent")) {
             url = url.replace(":generateContent", ":streamGenerateContent");
@@ -479,50 +475,41 @@ public class ChatAiService {
         if (!url.contains("alt=sse")) {
             url += (url.contains("?") ? "&" : "?") + "alt=sse";
         }
-        if (!url.contains("key=")) {
-            url += (url.contains("?") ? "&" : "?") + "key=" + apiKey;
-        }
-        return url;
-    }
-
-    private String getEffectiveGeminiUrlWithKey(String apiKey) {
-        String url = getEffectiveGeminiUrl();
-        if (!url.contains("key=")) {
-            url += (url.contains("?") ? "&" : "?") + "key=" + apiKey;
-        }
         return url;
     }
 
     private String getEffectiveGroqKey() {
-        if (groqApiKey != null && !groqApiKey.trim().isEmpty() && !groqApiKey.equalsIgnoreCase("your_groq_api_key_here")) {
-            return groqApiKey.trim();
+        String val = resolveConfig("GROQ_API_KEY", groqApiKey);
+        if (val == null || val.equalsIgnoreCase("your_groq_api_key") || val.equalsIgnoreCase("your_groq_api_key_here")) {
+            return null;
         }
-        String sysProp = System.getProperty("GROQ_API_KEY");
-        if (sysProp != null && !sysProp.isBlank()) return sysProp.trim();
-        String envVar = System.getenv("GROQ_API_KEY");
-        if (envVar != null && !envVar.isBlank()) return envVar.trim();
-        return null;
+        return val;
     }
 
     private String getEffectiveGroqUrl() {
-        if (groqModelUrl != null && !groqModelUrl.trim().isEmpty()) {
-            return groqModelUrl.trim();
+        String val = resolveConfig("GROQ_MODEL_URL", groqModelUrl);
+        if (val == null) {
+            throw new IllegalStateException("GROQ_MODEL_URL is not configured on the server.");
         }
-        String sysProp = System.getProperty("GROQ_MODEL_URL");
-        if (sysProp != null && !sysProp.isBlank()) return sysProp.trim();
-        String envVar = System.getenv("GROQ_MODEL_URL");
-        if (envVar != null && !envVar.isBlank()) return envVar.trim();
-        return "https://api.groq.com/openai/v1/chat/completions";
+        return val;
     }
 
     private String getEffectiveGroqModel() {
-        if (groqModel != null && !groqModel.trim().isEmpty()) {
-            return groqModel.trim();
+        String val = resolveConfig("GROQ_MODEL", groqModel);
+        if (val == null) {
+            throw new IllegalStateException("GROQ_MODEL is not configured on the server.");
         }
-        String sysProp = System.getProperty("GROQ_MODEL");
+        return val;
+    }
+
+    private String resolveConfig(String envKey, String propertyValue) {
+        if (propertyValue != null && !propertyValue.trim().isEmpty() && !propertyValue.startsWith("${")) {
+            return propertyValue.trim();
+        }
+        String sysProp = System.getProperty(envKey);
         if (sysProp != null && !sysProp.isBlank()) return sysProp.trim();
-        String envVar = System.getenv("GROQ_MODEL");
+        String envVar = System.getenv(envKey);
         if (envVar != null && !envVar.isBlank()) return envVar.trim();
-        return "qwen/qwen3.8-27b";
+        return null;
     }
 }
